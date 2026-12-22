@@ -44,7 +44,9 @@ void validateRig(const Rig&,const Model&);
 // The import-time fit, cached per asset: {"ok":true}, or {"ok":false,"errorCode",
 // "error","missing":[carrier names]} (the import result's "fit" block).
 Json prepareModelFit(Model&,const fs::path& cache);
-std::map<std::string,Bytes> carrierFiles(const Rig&,const Model* armsModel=nullptr);
+// bodyModel (never with armsModel) writes the model's real mesh into the MDL/VVD/VTX instead of the
+// empty carrier: one bodygroup per material, for a standalone Source model (exportSourceModel).
+std::map<std::string,Bytes> carrierFiles(const Rig&,const Model* armsModel=nullptr,const Model* bodyModel=nullptr);
 Bytes makeGma(const std::map<std::string,Bytes>&,const std::string& title);
 // A package entry held in memory, or streamed from `file` when that is set.
 struct GmaEntry { Bytes data; fs::path file; };
@@ -54,4 +56,11 @@ void prepareSourceMaterials(const fs::path&,const std::string&);
 // The same from a manifest not yet on disk: an import writes its manifest last.
 void prepareSourceMaterials(const fs::path& cache,const std::string& id,const Json& manifest);
 Json packageCarrier(const fs::path& cache,const Rig&,Bytes physics);
+// The VMT + VTF files prepareSourceMaterials packs into materials-v5.gma, without writing the package.
+std::map<std::string,GmaEntry> sourceMaterialFiles(const fs::path& cache,const std::string& id,const Json& manifest);
+// A standalone Source model of this rig and its model's real mesh: <cache>/exports/source/<name>.gma
+// holds models/<folder>/<name>.mdl/.vvd/.dx90.vtx/.phy, its materials and textures, and needs no
+// addon or native module to load. physics is carrierPhysics(rig) (server realm); extraFiles adds
+// files by path (the SCMI shared textures). Returns {gma, model, files, warnings}.
+Json exportSourceModel(const fs::path& cache,const Rig&,const Model&,Bytes physics,const std::string& name,const std::map<std::string,Bytes>& extraFiles);
 }

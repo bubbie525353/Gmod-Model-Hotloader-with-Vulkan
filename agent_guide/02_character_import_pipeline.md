@@ -257,6 +257,7 @@ GMA (GMAD v3): `models/mmd/<key16>/<readableName(name,28)>.mdl` (`carrierFiles` 
 | Engine path names | `readableName`, `materialPath` | ICU parity, rig keys |
 | Texture normalization, VMT/VTF | `normalizeTexture`, `fitTexture`, `prepareSourceMaterials`, `dds.cpp` | PNG bytes are identity; bump package name |
 | MDL/VVD/VTX/PHY | `carrierFiles`, `rig_writer.hpp`, `rig_animation.cpp`, `rig_geometry.cpp`, `carrierPhysics`, `physicsText` | `tests/fixtures/physics/golden*.json` |
+| Standalone Source model export | `planBodyGeometry`/`writeBodyGeometry` (`rig_geometry.cpp`), `carrierFiles(...,bodyModel)`, `exportSourceModel` (`source_export.cpp`), `ExportSourceModel` (server `module.cpp`), `source_export.lua`; `docs/SOURCE_EXPORT.md` | default carriers must stay byte-identical (only a non-null `bodyModel` adds mesh); `sourceMaterialFiles` is shared with `prepareSourceMaterials` |
 | Cache folders, deletion, sharing paths | `deleteAssets` allow-list, `sharedPath` regex, `sharedManifest`, `library.Refresh` | |
 
 ## 12. Invariants (saves, multiplayer)

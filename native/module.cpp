@@ -482,6 +482,16 @@ FUNCTION(PrepareCarrier) {
  if(fs::is_regular_file(cached)){registerShortName(context->cache,"rigs",rig.key);retainCacheFiles(context->cache,{fs::path(L"rigs")/wide(rig.key)});auto result=rig.manifest;result["gma"]="data/mmd_hotloader/rigs/"+rig.key+"/carrier.gma";push(LUA,result);}else push(LUA,packageCarrier(context->cache,rig,carrierPhysics(rig)));return 1;
 } END_FUNCTION
 
+// Writes a standalone Source model (GMA) of an asset: ExportSourceModel(id, optionsJSON, name, {path=bytes}).
+// The PHY comes from the engine's own collision code, so this runs in the server realm like PrepareCarrier.
+FUNCTION(ExportSourceModel) {
+ auto id=stringArg(LUA,1);auto options=normalizeCarrierOptions(json(LUA,2));auto name=LUA->IsType(3,GarrysMod::Lua::Type::String)?stringArg(LUA,3):std::string();
+ std::map<std::string,Bytes> extra;
+ if(LUA->IsType(4,GarrysMod::Lua::Type::Table)){LUA->PushNil();while(LUA->Next(4)){if(LUA->IsType(-2,GarrysMod::Lua::Type::String)&&LUA->IsType(-1,GarrysMod::Lua::Type::String)){auto path=stringArg(LUA,-2),data=stringArg(LUA,-1);if(path.starts_with("materials/")&&path.find("..")==path.npos&&path.ends_with(".vtf")&&data.size()<=(16u<<20))extra[path]=Bytes(data.begin(),data.end());}LUA->Pop();}}
+ auto key=carrierFitKey(id,options);auto m=asset(id);if(!m){m=loadAsset(context->cache,id);context->assets[id]=m;}
+ auto rig=context->fitted.contains(key)?context->fitted.at(key):fitRig(*m,options);
+ push(LUA,exportSourceModel(context->cache,rig,*m,carrierPhysics(rig),name,extra));return 1;
+} END_FUNCTION
 FUNCTION(ProbePhysics) {push(LUA,probePhysics());return 1;} END_FUNCTION
 FUNCTION(ProbeCarrierCollisions) {push(LUA,probeCarrierCollisions(unsigned(number(LUA,1))));return 1;} END_FUNCTION
 FUNCTION(CaptureSecondaryScene) {
@@ -744,7 +754,7 @@ GMOD_MODULE_OPEN(){
         REGISTER(ExportSecondaryScene);REGISTER(ReadSceneChunk);REGISTER(AcceptSceneGeometry);REGISTER(PublishRemoteScene);REGISTER(ClearRemoteScene);REGISTER(StartSharedMaterialBuild);REGISTER(StartSharedExport);REGISTER(GetSharedExportSize);REGISTER(ReadSharedExport);REGISTER(ReleaseSharedExport);REGISTER(PollSharedCommit);REGISTER(GetSharedManifest);REGISTER(SharedFileMatches);REGISTER(ReadSharedChunk);REGISTER(BeginSharedFile);REGISTER(AppendSharedChunk);REGISTER(CommitSharedFile);REGISTER(CancelSharedFile);REGISTER(ForgetAssets);REGISTER(GetCapabilities);REGISTER(Browse);REGISTER(BeginImport);REGISTER(Reload);REGISTER(PollJob);REGISTER(CancelJob);REGISTER(RequestAsset);REGISTER(StartAssetCheck);REGISTER(PollAssetCheck);REGISTER(AssetInfo);REGISTER(InspectBoneMap);REGISTER(GetBoneMapProposal);REGISTER(PreviewCarrierFit);REGISTER(CreateInstance);REGISTER(DestroyInstance);REGISTER(GetDiagnostics);REGISTER(SetMaterialVisibility);REGISTER(SetSecondaryCollisionMode);REGISTER(SetSecondaryCollisionFlags);REGISTER(GetSecondaryCapabilities);REGISTER(GetSecondaryBackend);REGISTER(SetSecondaryBackend);REGISTER(SetVulkanSolverOrdering);REGISTER(Step);REGISTER(ResetPhysics);REGISTER(SetFrozen);REGISTER(SetMorph);REGISTER(SetBonePose);REGISTER(SetMirror);REGISTER(RemoveMirror);REGISTER(TakeImpulses);REGISTER(Raycast);REGISTER(BeginPhysgun);REGISTER(UpdatePhysgun);REGISTER(GetBoneTransform);REGISTER(GetMorphWeights);REGISTER(BeginGrab);REGISTER(UpdateGrab);REGISTER(EndGrab);REGISTER(Clear);
         REGISTER(RebindSourceEntity);REGISTER(GetBounds);REGISTER(GetBoundsValues);REGISTER(GetState);REGISTER(SetState);REGISTER(SubmitSourcePose);REGISTER(StepSources);REGISTER(SetMorphs);REGISTER(GetMaterialState);
 #ifdef MMDHL_SERVER
-        REGISTER(ReadAnimationModel);REGISTER(ProbePhysics);REGISTER(ProbeCarrierCollisions);REGISTER(CapturePhysics);REGISTER(CaptureSecondaryScene);REGISTER(SceneInterest);REGISTER(PrepareCarrier);REGISTER(RequestCarrierFit);
+        REGISTER(ReadAnimationModel);REGISTER(ProbePhysics);REGISTER(ProbeCarrierCollisions);REGISTER(CapturePhysics);REGISTER(CaptureSecondaryScene);REGISTER(SceneInterest);REGISTER(PrepareCarrier);REGISTER(RequestCarrierFit);REGISTER(ExportSourceModel);
 #endif
 #ifndef MMDHL_SERVER
         REGISTER(SetSecondaryTuning);REGISTER(SetSpringRelativeDamping);

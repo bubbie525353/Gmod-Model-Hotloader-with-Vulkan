@@ -424,9 +424,12 @@ Rig fitRig(const Model& m,const Json& options){
  r.manifest["materialGma"]="data/mmd_hotloader/assets/"+m.id+"/materials-v5.gma";
  applyPhysics(r,physics);configureAnimations(r,options);identify(r);return r;
 }
-std::map<std::string,Bytes> carrierFiles(const Rig& r,const Model* armsModel){
+std::map<std::string,Bytes> carrierFiles(const Rig& r,const Model* armsModel,const Model* bodyModel){
+ if(armsModel&&bodyModel)throw std::runtime_error("A model cannot have both arms and body geometry");
  Writer w;w.alloc(408);int checksum=int(std::stoul(r.key.substr(0,8),nullptr,16));w.i(0,0x54534449);w.i(4,48);w.i(8,checksum);w.fixed(12,64,r.path.substr(7));
- btVector3 lo(1e6f,1e6f,1e6f),hi(-1e6f,-1e6f,-1e6f);for(auto& b:r.bodies)for(auto v:b.hull){auto p=r.bones[b.bone].rest*v;lo.setMin(p);hi.setMax(p);}w.vec(80,r.bones[6].rest.getOrigin());w.vec(92,(lo+hi)*.5f);for(int p:{104,128})w.vec(p,lo);for(int p:{116,140})w.vec(p,hi);w.i(152,0);w.f(328,r.mass);w.i(332,1);w.b[378]=1;
+ btVector3 lo(1e6f,1e6f,1e6f),hi(-1e6f,-1e6f,-1e6f);for(auto& b:r.bodies)for(auto v:b.hull){auto p=r.bones[b.bone].rest*v;lo.setMin(p);hi.setMax(p);}
+ std::optional<BodyGeometry> body;if(bodyModel){body=planBodyGeometry(r,*bodyModel);lo.setMin(body->lo);hi.setMax(body->hi);}
+ w.vec(80,r.bones[6].rest.getOrigin());w.vec(92,(lo+hi)*.5f);for(int p:{104,128})w.vec(p,lo);for(int p:{116,140})w.vec(p,hi);w.i(152,0);w.f(328,r.mass);w.i(332,1);w.b[378]=1;
  size_t bones=w.alloc(r.bones.size()*216);w.i(156,int(r.bones.size()));w.i(160,int(bones));
  // Surface materials: a bone takes its own body's, else its nearest physical ancestor's, else the model's.
  std::string modelSurface=r.physics.is_object()&&r.physics.contains("surfaceprop")&&r.physics["surfaceprop"].is_string()?r.physics["surfaceprop"].get<std::string>():"flesh";
@@ -456,6 +459,7 @@ std::map<std::string,Bytes> carrierFiles(const Rig& r,const Model* armsModel){
  auto vb=vtx.alloc(parts*8);vtx.i(32,int(vb));
  for(int i=0;i<parts;i++){auto p=vb+i*8;int count=i==0?1:2;auto models=vtx.alloc(count*8);vtx.i(p,count);vtx.i(p+4,int(models-p));for(int j=0;j<count;j++){auto m=models+j*8,lod=vtx.alloc(12);vtx.i(m,1);vtx.i(m+4,int(lod-m));}}
  if(r.manifest.value("role",std::string("ragdoll"))=="arms"){if(!armsModel)throw std::runtime_error("Arms model geometry is missing");writeArmsGeometry(w,vvd,vtx,r,*armsModel);}
+ if(body)writeBodyGeometry(w,vvd,vtx,r,*bodyModel,*body);
  std::string stem=r.path.substr(0,r.path.size()-4);return {{r.path,std::move(w.b)},{stem+".vvd",std::move(vvd.b)},{stem+".dx90.vtx",std::move(vtx.b)}};
 }
 Bytes makeGma(const std::map<std::string,Bytes>& files,const std::string& title){

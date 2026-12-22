@@ -221,6 +221,10 @@ void prepareSourceMaterials(const fs::path& cache,const std::string& id,const Js
  std::vector<fs::path> retained={fs::path(L"assets")/wide(id)};
  for(auto& t:manifest["textures"])for(auto kind:{"base","sphere","toon"}){auto h=t.value(kind,"");if(validId(h))for(auto ext:{".png",".vtf",".full.vtf"})retained.push_back(fs::path(L"textures")/wide(h+ext));}
  retainCacheFiles(cache,retained);if(fs::is_regular_file(package))return;
+ writeGma(package,sourceMaterialFiles(cache,id,manifest),"Model Hotloader materials "+id);
+}
+// The VMT and VTF files of every material, as prepareSourceMaterials packs them (also read by the Source model export).
+std::map<std::string,GmaEntry> sourceMaterialFiles(const fs::path& cache,const std::string& id,const Json& manifest){
  const bool keepFull=fullTextures(manifest);
  // Textures stay on disk until the package streams them: a model with dozens of
  // 4096 textures never holds them all, plus a packed copy, in memory.
@@ -268,7 +272,7 @@ void prepareSourceMaterials(const fs::path& cache,const std::string& id,const Js
   value("$bumpmap","mmdhl/scmi/normal");value("$lightwarptexture","mmdhl/scmi/lightwarptexture");value("$halflambert","0");value("$phong","1");value("$phongboost","24");value("$phongalbedotint","1");value("$phongexponenttexture","mmdhl/scmi/phong_exp");value("$phongfresnelranges","[0 0 1]");value("$rimlight","1");value("$rimlightexponent","2");value("$rimlightboost","2");vmt<<"}\n";
   auto text=vmt.str();files["materials/"+materialPath(id,i,material.value("name",""))+".vmt"].data=Bytes(text.begin(),text.end());
  }
- writeGma(package,files,"Model Hotloader materials "+id);
+ return files;
 }
 Json openSourceRegistry(const fs::path& path,std::string& setAside){
     setAside.clear();std::error_code ec;if(!fs::exists(ioPath(path),ec))return Json::object();

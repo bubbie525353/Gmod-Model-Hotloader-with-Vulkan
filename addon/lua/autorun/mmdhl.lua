@@ -81,6 +81,7 @@ function mmdhl.Decode(value, err)
     return value
 end
 if SERVER then include('mmdhl/server.lua') else include('mmdhl/client.lua') end
+if SERVER then include('mmdhl/source_export.lua') end
 include('mmdhl/carrier.lua')
 include('mmdhl/materials.lua')
 include('mmdhl/actors.lua')

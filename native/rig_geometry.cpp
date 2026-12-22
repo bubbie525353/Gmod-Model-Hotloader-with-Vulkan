@@ -64,4 +64,77 @@ void writeArmsGeometry(StudioWriter& w,StudioWriter& vvd,StudioWriter& vtx,const
  for(int i=1;i<8;i++)vvd.i(16+i*4,int(total));
  Rig arms=r;for(size_t i=0;i<bind.size();i++)arms.bones[i].rest=bind[i];writeAnimations(w,arms,bones,boundMin,boundMax);w.i(188,3);w.i(180,3);w.i(336,0);w.i(340,0);w.i(76,int(w.b.size()));
 }
+
+BodyGeometry planBodyGeometry(const Rig& r,const Model& m){
+ auto map=owners(m,r);auto facing=rigMeshBind(r);
+ const int toggles=std::min(31,r.manifest.at("materialCount").get<int>());
+ BodyGeometry g;g.parts.resize(size_t(toggles)+1);
+ for(int i=0;i<=toggles;i++){auto& part=g.parts[i];part.base=i==0?1:1<<(i-1);
+  bool hidden=i>0&&r.manifest["materials"][i-1].value("defaultHidden",false);
+  part.name=i==0?"body":std::string(hidden?"Show ":"Hide ")+r.manifest["materials"][i-1]["name"].get<std::string>();
+  part.models.resize(i==0?1:2);}
+ btVector3 lo(BT_LARGE_FLOAT,BT_LARGE_FLOAT,BT_LARGE_FLOAT),hi=-lo;
+ for(unsigned p=0;p<m.materials.size();p++){
+  auto& mat=m.materials[p];size_t partIndex=p<unsigned(toggles)?p+1:0;auto& part=g.parts[partIndex];
+  bool hidden=partIndex>0&&r.manifest["materials"][p].value("defaultHidden",false);
+  // Model 0 is the default: it shows the mesh unless the material starts hidden (as the carrier's toggles).
+  auto& model=part.models[partIndex==0||!hidden?0:1];
+  BodyMesh mesh;mesh.material=p;std::map<unsigned,uint16_t> remap;
+  auto flush=[&](){if(!mesh.indices.empty()){model.meshes.push_back(std::move(mesh));mesh=BodyMesh();mesh.material=p;remap.clear();}};
+  for(unsigned i=mat.first,end=unsigned(std::min<size_t>(size_t(mat.first)+mat.count,m.indices.size()));i+2<end;i+=3){
+   if(mesh.vertices.size()+3>60000)flush();
+   for(unsigned j=0;j<3;j++){// PMX -> Source changes handedness.
+    auto index=m.indices[i+2-j];auto [it,added]=remap.emplace(index,uint16_t(mesh.vertices.size()));if(added){mesh.vertices.push_back(index);auto position=facing*(toSource(m.vertices[index].position)*r.scale);lo.setMin(position);hi.setMax(position);}mesh.indices.push_back(it->second);
+   }}
+  flush();
+ }
+ for(auto& part:g.parts)for(auto& model:part.models){model.first=g.total;for(auto& mesh:model.meshes)model.count+=mesh.vertices.size();g.total+=model.count;
+  if(model.count>65535)throw std::runtime_error("The bodygroup \""+part.name+"\" has "+std::to_string(model.count)+" vertices; Source allows 65535 in one model. Reduce that material's mesh (decimate it) and export again");}
+ if(g.total==0)throw std::runtime_error("The model has no triangles to export");
+ g.lo=lo;g.hi=hi;return g;
+}
+void writeBodyGeometry(StudioWriter& w,StudioWriter& vvd,StudioWriter& vtx,const Rig& r,const Model& m,const BodyGeometry& g){
+ auto map=owners(m,r);auto facing=rigMeshBind(r);const size_t total=g.total,parts=g.parts.size();
+ float radius=(g.hi-g.lo).length();
+ // MDL: new bodypart table (the carrier's empty one is left unused, as the arms writer does).
+ auto bp=w.alloc(parts*16);w.i(232,int(parts));w.i(236,int(bp));
+ // VVD: every vertex of every model in plan order, then the tangents.
+ vvd.b.resize(64);vvd.i(16,int(total));auto vertices=vvd.alloc(total*48),tangents=vvd.alloc(total*16);vvd.i(52,64);vvd.i(56,int(vertices));vvd.i(60,int(tangents));
+ for(int i=1;i<8;i++)vvd.i(16+i*4,int(total));
+ // VTX: header kept, tables rebuilt.
+ vtx.b.resize(44);vtx.i(28,int(parts));auto vb=vtx.alloc(parts*8);vtx.i(32,int(vb));
+ for(size_t pi=0;pi<parts;pi++){
+  auto& part=g.parts[pi];auto p=bp+pi*16;auto count=part.models.size();auto models=w.alloc(count*148);
+  w.relstr(p,p,part.name);w.i(p+4,int(count));w.i(p+8,part.base);w.i(p+12,int(models-p));
+  auto vp=vb+pi*8;auto vmodels=vtx.alloc(count*8);vtx.i(vp,int(count));vtx.i(vp+4,int(vmodels-vp));
+  for(size_t mi=0;mi<count;mi++){
+   auto& model=part.models[mi];auto mo=models+mi*148;bool shown=!model.meshes.empty();
+   w.fixed(mo,64,shown?"visible":"hidden");w.f(mo+68,radius);w.i(mo+72,int(model.meshes.size()));w.i(mo+80,int(model.count));w.i(mo+84,int(model.first*48));w.i(mo+88,int(model.first*16));
+   auto vm=vmodels+mi*8,lod=vtx.alloc(12);vtx.i(vm,1);vtx.i(vm+4,int(lod-vm));
+   if(model.meshes.empty())continue;
+   auto meshBase=w.alloc(model.meshes.size()*116);w.i(mo+76,int(meshBase-mo));
+   auto vmeshes=vtx.alloc(model.meshes.size()*9);vtx.i(lod,int(model.meshes.size()));vtx.i(lod+4,int(vmeshes-lod));
+   size_t cursor=0;
+   for(size_t k=0;k<model.meshes.size();k++){
+    auto& mesh=model.meshes[k];auto md=meshBase+k*116;
+    w.i(md,int(mesh.material));w.i(md+4,int(mo-md));w.i(md+8,int(mesh.vertices.size()));w.i(md+12,int(cursor));w.i(md+32,int(k));for(int lodIndex=0;lodIndex<8;lodIndex++)w.i(md+52+lodIndex*4,int(mesh.vertices.size()));
+    auto mh=vmeshes+k*9,group=vtx.alloc(25),verts=vtx.alloc(mesh.vertices.size()*9),indices=vtx.alloc(mesh.indices.size()*2),strip=vtx.alloc(27);
+    vtx.i(mh,1);vtx.i(mh+4,int(group-mh));vtx.i(group,int(mesh.vertices.size()));vtx.i(group+4,int(verts-group));vtx.i(group+8,int(mesh.indices.size()));vtx.i(group+12,int(indices-group));vtx.i(group+16,1);vtx.i(group+20,int(strip-group));vtx.b[group+24]=0;
+    int maxWeights=1;
+    for(size_t j=0;j<mesh.vertices.size();j++){
+     auto vi=mesh.vertices[j];auto& vertex=m.vertices[vi];auto skin=weights(vertex,map);
+     auto at=model.first+cursor+j;auto pv=vertices+at*48,pt=tangents+at*16,v=verts+j*9;
+     // The carrier's bones are the bind pose of this mesh, so no delta is applied (the arms writer rebinds to the stock arms).
+     auto position=facing*(toSource(vertex.position)*r.scale);auto normal=facing.getBasis()*toSource(vertex.normal);auto tangent=facing.getBasis()*toSource(vi<m.tangents.size()?m.tangents[vi]:btVector3(1,0,0));
+     for(int b=0;b<skin.count;b++){vvd.f(pv+b*4,skin.weights[b]);vvd.b[pv+12+b]=uint8_t(skin.bones[b]);vtx.b[v+b]=uint8_t(b);vtx.b[v+6+b]=uint8_t(skin.bones[b]);}
+     maxWeights=std::max(maxWeights,skin.count);
+     vvd.b[pv+15]=uint8_t(skin.count);vvd.vec(pv+16,position);vvd.vec(pv+28,normal.normalized());vvd.f(pv+40,vertex.uv[0]);vvd.f(pv+44,vertex.uv[1]);vvd.vec(pt,tangent.safeNormalize());vvd.f(pt+12,vi<m.tangentSigns.size()?-m.tangentSigns[vi]:1);vtx.b[v+3]=uint8_t(skin.count);vtx.put<uint16_t>(v+4,uint16_t(j));
+    }
+    for(size_t j=0;j<mesh.indices.size();j++)vtx.put<uint16_t>(indices+j*2,mesh.indices[j]);
+    vtx.i(strip,int(mesh.indices.size()));vtx.i(strip+8,int(mesh.vertices.size()));vtx.put<int16_t>(strip+16,int16_t(maxWeights));vtx.b[strip+18]=1;vtx.i(strip+19,0);
+    cursor+=mesh.vertices.size();
+   }
+  }
+ }
+}
 }
