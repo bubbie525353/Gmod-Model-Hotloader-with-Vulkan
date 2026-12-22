@@ -58,9 +58,8 @@ void prepareSourceMaterials(const fs::path& cache,const std::string& id,const Js
 Json packageCarrier(const fs::path& cache,const Rig&,Bytes physics);
 // The VMT + VTF files prepareSourceMaterials packs into materials-v5.gma, without writing the package.
 std::map<std::string,GmaEntry> sourceMaterialFiles(const fs::path& cache,const std::string& id,const Json& manifest);
-// A standalone Source model of this rig and its model's real mesh: <cache>/exports/source/<name>.gma
-// holds models/<folder>/<name>.mdl/.vvd/.dx90.vtx/.phy, its materials and textures, and needs no
-// addon or native module to load. physics is carrierPhysics(rig) (server realm); extraFiles adds
-// files by path (the SCMI shared textures). Returns {gma, model, files, warnings}.
-Json exportSourceModel(const fs::path& cache,const Rig&,const Model&,Bytes physics,const std::string& name,const std::map<std::string,Bytes>& extraFiles);
+// A standalone Source addon (garrysmod/addons/mmd_export_<name>) of one character; variants are
+// "ragdoll", "player", "arms", "friendly" and "enemy", each with its fit and PHY (none for arms).
+struct SourceVariant{std::string name;Rig rig;Bytes physics;};
+Json exportSourceAddon(const fs::path& cache,const Model&,const std::vector<SourceVariant>&,const std::string& name,const std::map<std::string,Bytes>& extraFiles);
 }
