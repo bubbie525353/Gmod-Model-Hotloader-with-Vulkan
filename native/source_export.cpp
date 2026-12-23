@@ -87,7 +87,7 @@ Json exportSourceAddon(const fs::path& cache,const Model& model,const std::vecto
   fs::remove_all(dir);
  }
  // The registration script marks the folder as ours, so write it first.
- auto save=[&](const std::string& name,const GmaEntry& entry){auto target=dir/wide(name);fs::create_directories(target.parent_path());
+ auto save=[&](const std::string& name,const GmaEntry& entry){auto target=(dir/wide(name)).make_preferred();fs::create_directories(target.parent_path());
   if(entry.file.empty())writeAtomic(target,entry.data);else fs::copy_file(ioPath(entry.file),ioPath(target),fs::copy_options::overwrite_existing);};
  auto marker="lua/autorun/mmd_export_"+slug+".lua";
  save(marker,files.at(marker));
